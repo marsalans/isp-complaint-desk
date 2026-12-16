@@ -1,7 +1,8 @@
 """Tools the agents can call. Every query is parameterized: values go in as %s, never into the SQL text."""
 
-from langchain.tools import tool
+from langchain.tools import ToolRuntime, tool
 
+from desk.context import DeskContext
 from desk.db import connect
 
 
@@ -24,19 +25,20 @@ def check_outage(area: str) -> str:
 
 
 @tool
-def get_ticket_status(ticket_id: int) -> str:
-    """Get the status, category, summary and latest update of one complaint ticket."""
+def get_ticket_status(ticket_id: int, runtime: ToolRuntime[DeskContext]) -> str:
+    """Get the status, category, summary and latest update of one of the customer's own tickets."""
+    customer_id = runtime.context.customer_id  # from the session, never from the model
     with connect() as conn:
         row = conn.execute(
             "select t.status, t.category, t.summary, e.note "
             "from tickets t "
             "left join lateral (select note from ticket_events "
             "                   where ticket_id = t.id order by at desc, id desc limit 1) e on true "
-            "where t.id = %s",
-            (ticket_id,),
+            "where t.id = %s and t.customer_id = %s",
+            (ticket_id, customer_id),
         ).fetchone()
     if row is None:
-        return f"I can't find ticket {ticket_id}."
+        return "I can't find that ticket on your account."
     status, category, summary, latest = row
     return (
         f"Ticket {ticket_id} ({category}): {summary} Status: {status}. "
