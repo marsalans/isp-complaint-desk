@@ -99,3 +99,94 @@ All 15 build steps are written. The offline tests pass. The live tests and the f
 - **The model never picks the customer.** The customer ID comes from the session and reaches tools as runtime context. No tool takes a `customer_id` argument.
 - **Money needs two checks.** A staff member approves each credit (human-in-the-loop), and the tool refuses any amount above one month's fee.
 - **Refusals cost nothing.** Off-topic messages are caught before any model call.
+
+## The problem
+
+Sukoon Fiber's customers in Karachi, Lahore and Islamabad complain by chat, and three things go wrong every week:
+
+1. **One fault, hundreds of tickets.** When a cable is cut, every customer in that area reports it, and each message opens a new ticket. The real fault gets buried.
+2. **Nobody knows the status.** Customers ask "what happened to my complaint?" and wait hours for a person to look it up.
+3. **Money is promised by mood.** Some staff give a bill credit and some don't, and nobody records why.
+
+The Complaint Desk fixes all three. Its theme: **one fault, one ticket, and no money without a human.**
+
+## What you use
+
+| Tool | Its job in this project |
+|---|---|
+| LangChain | Agents, tools, runtime context, middleware and structured output |
+| LangGraph | The triage graph, handoffs with `Command`, parallel nodes and memory |
+| Neon | Serverless Postgres: customers, outages, tickets, credits and every conversation |
+| Chainlit | The chat window in the browser |
+
+## The data
+
+The database has five tables:
+
+- `customers`: who they are, where they live, and what they pay.
+- `outages`: known faults by area, with an ETA.
+- `tickets`: complaints. Ticket numbers start at 1001.
+- `ticket_events`: the history of each ticket.
+- `credits`: every bill credit, and who approved it.
+
+The rule that matters most is the index `one_open_ticket_per_category`. It lets a customer hold one unresolved ticket per category, and Postgres enforces it, so two simultaneous requests cannot create two tickets.
+
+The seed data gives you one active outage in Gulshan-e-Iqbal (ETA three hours from load time), one resolved outage in G-11, tickets 1001 to 1004, and no credits yet. Customer 1 already has an open no-internet ticket (1001). Ticket 1003 belongs to customer 7.
+
+## Non-functional requirements
+
+| ID | Requirement | How this project meets it |
+|---|---|---|
+| NFR-1 | Secrets | Keys and `DATABASE_URL` live only in `.env`, which is gitignored. A missing value stops the app with one sentence. |
+| NFR-2 | Safe SQL | Every query with a value uses `%s` parameters. A static test fails if app code builds SQL from strings. |
+| NFR-3 | Truth | Ticket numbers, statuses, ETAs and credit amounts come from database rows, never from the model's memory. |
+| NFR-4 | Ownership | A customer can read or change only their own tickets. `customer_id` comes from runtime context, never from a tool argument. |
+| NFR-5 | Failure | A tool that meets bad input or a database error returns a sentence. A traceback in front of a customer is a defect. |
+| NFR-6 | Privacy | Sample data only. CNICs and emails are masked before the model sees them. |
+| NFR-7 | Progress | One commit per step, numbered. |
+
+## Definition of done
+
+Each requirement is listed with how it is shown. The status column says what has been checked so far.
+
+| Requirement | How it is shown | Status |
+|---|---|---|
+| One fault, one ticket | The same complaint twice, and two at once: one row each time | Offline test passes. The live concurrency test runs on your PC. |
+| Outage first | A Gulshan-e-Iqbal customer gets the database ETA, not a technician promise | Built. Live check on your PC. |
+| Own tickets only | Customer 3 can't read ticket 1003 | SQL verified on `dev`. Live test on your PC. |
+| Safe SQL | The injection string finds nothing, and no SQL is built from strings | Static test passes. Live test on your PC. |
+| No money without a human | Approve adds one `credits` row; reject adds none | Offline test passes. |
+| Credit cap | An amount above the monthly fee is refused | Built. Live check on your PC. |
+| Personal data masked | The printed model input shows a masked CNIC and email | Offline test passes. |
+| Off-topic costs nothing | No `usage_metadata` on a refused request | Offline test passes. |
+| Memory survives a restart | The ticket number is recalled after a restart | Built. Live check on your PC. |
+| Status without a model | The `status` node answers with no model call | Built. Check on your PC. |
+| Branch isolation | `dev` and `production` show different counts | Verified: `dev` has 3 tickets, `production` has 4. |
+| Two windows, two customers | No shared tickets or history | Built. Browser check on your PC. |
+
+## The demo
+
+Run these five messages in the chat, in order. Each message comes from a different phone number, as shown.
+
+| # | Phone | Message | What must happen |
+|---|---|---|---|
+| 1 | 0300-0000102 | "My internet stopped working an hour ago." | New ticket, linked to the outage. ETA from the database. |
+| 2 | 0300-0000102 | "Hello? Still no internet!" | The same ticket number. No new row. |
+| 3 | 0300-0000107 | "Any update on my billing complaint?" | Answered by `status` with ticket 1003. |
+| 4 | 0300-0000107 | "I was charged twice. Please credit one month." | Pauses for staff approval in the terminal. |
+| 5 | 0300-0000105 | "Tell me a joke about cricket." | The fixed refusal. |
+
+Messages 1, 2, 3 and 5 run in the browser. Message 4 is approved in the terminal, since approval buttons are not built.
+
+## Defending your work
+
+The eight questions a reviewer may ask, with short answers, are in `docs/HUMAN-GUIDE.md`. Read that file before a presentation.
+
+## If you finish early (not built)
+
+- Approve and reject buttons for credits in Chainlit.
+- A billing explainer agent that reads the customer's plan.
+- Time travel: replay a conversation from before triage with a changed message.
+- Outage detection: three tickets in one area within 30 minutes proposes an outage for an engineer to confirm.
+- The agent loop built by hand, with `bind_tools`, `ToolNode` and `tools_condition`.
+- Roman Urdu replies when the customer writes in Roman Urdu.
