@@ -45,6 +45,7 @@ def build_desk_agent(checkpointer=None, approval_required=True):
     from desk.tools import check_outage, get_ticket_status, issue_credit, open_ticket
 
     from desk.guardrails import off_topic_guard, privacy_middlewares
+    from desk.limits import database_errors_are_polite, model_call_limit
 
     return create_agent(
         model=build_model(),
@@ -53,6 +54,8 @@ def build_desk_agent(checkpointer=None, approval_required=True):
             off_topic_guard,
             *privacy_middlewares(),
             desk_prompt,
+            database_errors_are_polite,
+            model_call_limit(),
             *([HumanInTheLoopMiddleware(interrupt_on={"issue_credit": True})] if approval_required else []),
         ],
         context_schema=DeskContext,
