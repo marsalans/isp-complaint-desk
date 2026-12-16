@@ -2,6 +2,7 @@
 
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
+from pydantic import BaseModel
 
 from desk.config import require
 
@@ -24,3 +25,28 @@ def build_model():
 def build_empty_agent():
     """A complaint-desk agent with no tools yet (Step 4)."""
     return create_agent(model=build_model(), system_prompt=DESK_PROMPT)
+
+
+class DeskReply(BaseModel):
+    """The final answer the customer sees, plus the facts the app stores."""
+
+    message: str                              # what the customer reads
+    ticket_id: int | None = None              # set when a ticket was opened or found
+    is_new: bool = False                      # True only if this turn created the ticket
+    outage_eta: str | None = None             # copied from the database, never invented
+
+
+def build_desk_agent(checkpointer=None):
+    """The Step 8 agent: outage check, ticket status, and open_ticket, with a typed reply."""
+    from desk.context import DeskContext
+    from desk.prompts import desk_prompt
+    from desk.tools import check_outage, get_ticket_status, open_ticket
+
+    return create_agent(
+        model=build_model(),
+        tools=[check_outage, get_ticket_status, open_ticket],
+        middleware=[desk_prompt],
+        context_schema=DeskContext,
+        response_format=DeskReply,
+        checkpointer=checkpointer,
+    )

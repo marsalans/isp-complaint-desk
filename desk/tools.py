@@ -49,3 +49,21 @@ def get_ticket_status(ticket_id: int, runtime: ToolRuntime[DeskContext]) -> str:
         f"Ticket {ticket_id} ({category}): {summary} Status: {status}. "
         f"Latest update: {latest}"
     )
+
+
+@tool
+def open_ticket(category: str, summary: str, runtime: ToolRuntime[DeskContext]) -> str:
+    """Open a complaint ticket for this customer, or return their open ticket for the same category."""
+    from desk.tickets import CATEGORIES, open_or_reuse_ticket
+
+    if category not in CATEGORIES:
+        return f"Choose one category: {', '.join(CATEGORIES)}."
+    result = open_or_reuse_ticket(runtime.context.customer_id, category, summary)
+    if result.is_new and result.outage_eta:
+        return (
+            f"Opened ticket {result.ticket_id}, linked to the active outage in your area. "
+            f"Repair expected by {result.outage_eta}."
+        )
+    if result.is_new:
+        return f"Opened ticket {result.ticket_id}."
+    return f"You already have open ticket {result.ticket_id} for this. No new ticket was opened."
