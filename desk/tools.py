@@ -6,9 +6,8 @@ from desk.context import DeskContext
 from desk.db import connect
 
 
-@tool
-def check_outage(area: str) -> str:
-    """Check whether there is an active fibre outage in an area, and when it should be fixed."""
+def outage_text(area: str) -> str:
+    """Plain-text answer about the active outage in an area. Shared by the tool and the prompt."""
     with connect() as conn:
         row = conn.execute(
             "select eta, note from outages "
@@ -22,6 +21,12 @@ def check_outage(area: str) -> str:
     if eta is None:
         return f"There is an active outage in {area}: {note} The repair time is not known yet."
     return f"There is an active outage in {area}: {note} Expected repair by {eta:%d %b %H:%M}."
+
+
+@tool
+def check_outage(area: str) -> str:
+    """Check whether there is an active fibre outage in an area, and when it should be fixed."""
+    return outage_text(area)
 
 
 @tool
