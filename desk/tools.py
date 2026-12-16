@@ -67,3 +67,14 @@ def open_ticket(category: str, summary: str, runtime: ToolRuntime[DeskContext]) 
     if result.is_new:
         return f"Opened ticket {result.ticket_id}."
     return f"You already have open ticket {result.ticket_id} for this. No new ticket was opened."
+
+
+@tool
+def issue_credit(ticket_id: int, amount: int, runtime: ToolRuntime[DeskContext]) -> str:
+    """Give a bill credit in PKR on one of the customer's own tickets. A staff member must approve it first."""
+    from desk.credits import CreditRefused, record_credit
+
+    try:
+        return record_credit(runtime.context.customer_id, ticket_id, amount)
+    except CreditRefused as refusal:
+        return str(refusal)

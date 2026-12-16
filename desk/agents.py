@@ -36,18 +36,25 @@ class DeskReply(BaseModel):
     outage_eta: str | None = None             # copied from the database, never invented
 
 
-def build_desk_agent(checkpointer=None):
+def build_desk_agent(checkpointer=None, approval_required=True):
     """The Step 8 agent: outage check, ticket status, and open_ticket, with a typed reply."""
     from desk.context import DeskContext
     from desk.prompts import desk_prompt
-    from desk.tools import check_outage, get_ticket_status, open_ticket
+    from langchain.agents.middleware import HumanInTheLoopMiddleware
+
+    from desk.tools import check_outage, get_ticket_status, issue_credit, open_ticket
 
     from desk.guardrails import off_topic_guard, privacy_middlewares
 
     return create_agent(
         model=build_model(),
-        tools=[check_outage, get_ticket_status, open_ticket],
-        middleware=[off_topic_guard, *privacy_middlewares(), desk_prompt],
+        tools=[check_outage, get_ticket_status, open_ticket, issue_credit],
+        middleware=[
+            off_topic_guard,
+            *privacy_middlewares(),
+            desk_prompt,
+            *([HumanInTheLoopMiddleware(interrupt_on={"issue_credit": True})] if approval_required else []),
+        ],
         context_schema=DeskContext,
         response_format=DeskReply,
         checkpointer=checkpointer,
