@@ -42,10 +42,12 @@ def build_desk_agent(checkpointer=None):
     from desk.prompts import desk_prompt
     from desk.tools import check_outage, get_ticket_status, open_ticket
 
+    from desk.guardrails import off_topic_guard, privacy_middlewares
+
     return create_agent(
         model=build_model(),
         tools=[check_outage, get_ticket_status, open_ticket],
-        middleware=[desk_prompt],
+        middleware=[off_topic_guard, *privacy_middlewares(), desk_prompt],
         context_schema=DeskContext,
         response_format=DeskReply,
         checkpointer=checkpointer,
