@@ -62,3 +62,38 @@ def build_desk_agent(checkpointer=None, approval_required=True):
         response_format=DeskReply,
         checkpointer=checkpointer,
     )
+
+
+def _specialist(tools, approval_for=None, checkpointer=None):
+    """Shared shape for the fault and billing agents: same prompt, guards and limits; different tools."""
+    from langchain.agents.middleware import HumanInTheLoopMiddleware
+
+    from desk.context import DeskContext
+    from desk.guardrails import privacy_middlewares
+    from desk.limits import database_errors_are_polite, model_call_limit
+    from desk.prompts import desk_prompt
+
+    middleware = [*privacy_middlewares(), desk_prompt, database_errors_are_polite, model_call_limit()]
+    if approval_for:
+        middleware.append(HumanInTheLoopMiddleware(interrupt_on={approval_for: True}))
+    return create_agent(
+        model=build_model(),
+        tools=tools,
+        middleware=middleware,
+        context_schema=DeskContext,
+        checkpointer=checkpointer,
+    )
+
+
+def build_fault_agent(checkpointer=None):
+    """Outages and slow or missing internet: check the outage, look up tickets, open one."""
+    from desk.tools import check_outage, get_ticket_status, open_ticket
+
+    return _specialist([check_outage, get_ticket_status, open_ticket], checkpointer=checkpointer)
+
+
+def build_billing_agent(checkpointer=None):
+    """Bills and credits: a credit waits for a staff member's approval."""
+    from desk.tools import get_ticket_status, issue_credit
+
+    return _specialist([get_ticket_status, issue_credit], approval_for="issue_credit", checkpointer=checkpointer)
